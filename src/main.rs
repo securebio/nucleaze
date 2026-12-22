@@ -91,6 +91,8 @@ K-MER ALPHABET
                         amino acids into 10 and 6 groups. With --profile, each
                         hit also records its reading frame (0-2 forward, 3-5
                         reverse complement).
+                        Append -stop (e.g. aa20-stop) to encode all three stops
+                        as one extra letter instead of breaking the k-mer.
                         wobble matches nucleotide seeds that read two bases and
                         skip the third (11011...011), so changes at a codon's
                         third position do not break them. --k then counts the

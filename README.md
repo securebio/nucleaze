@@ -171,7 +171,7 @@ All of these need exact mode (`--fpr` unset or 0), except `--profile`.
 
 | Option | What it does |
 |---|---|
-| `--alphabet <name>` | `nt` (default), `aa20`, `murphy10`, `dayhoff6` or `wobble`. For the amino-acid alphabets `--k` counts residues (at most 12, 16 and 21) and a stop codon ends a k-mer. For `wobble`, `--k` counts two-base letters (at most 16): `--k 12` reads 24 bases over a span of 35, and both strands give the same seed. |
+| `--alphabet <name>` | `nt` (default), `aa20`, `murphy10`, `dayhoff6` or `wobble`. For the amino-acid alphabets `--k` counts residues (at most 12, 16 and 21) and a stop codon ends a k-mer by default. Use `aa20-stop`, `murphy10-stop` or `dayhoff6-stop` to encode TAA, TAG and TGA as one additional letter. Build a separate index for each variant. Ambiguous bases still break k-mers. For `wobble`, `--k` counts two-base letters (at most 16): `--k 12` reads 24 bases over a span of 35, and both strands give the same seed. |
 | `--mindistinct <int>` | Remove index k-mers with fewer than this many different letters. A letter is a base (`nt`), a two-base group (`wobble`), or an amino acid or amino-acid group. |
 | `--minentropy <bits>` | Remove index k-mers whose letter composition has less Shannon entropy than this. |
 | `--subtract <file>` | Remove the k-mers listed in this file (the format `--sharedout` writes) from the index. |

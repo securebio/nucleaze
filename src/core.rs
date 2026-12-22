@@ -250,7 +250,9 @@ pub fn run(args: crate::Args, start_time: Instant) -> IOResult<()> {
         Some(name) => match Alphabet::parse(name) {
             Some(alphabet) => Some(alphabet),
             None => {
-                eprintln!("Error: --alphabet must be nt, aa20, murphy10, dayhoff6 or wobble");
+                eprintln!(
+                    "Error: --alphabet must be nt, aa20, murphy10, dayhoff6, their -stop variants or wobble"
+                );
                 exit(1);
             }
         },
@@ -333,7 +335,7 @@ pub fn run(args: crate::Args, start_time: Instant) -> IOResult<()> {
                     Some(alphabet2) => alphabet2,
                     None => {
                         eprintln!(
-                            "Error: --alphabet2 must be nt, aa20, murphy10, dayhoff6 or wobble"
+                            "Error: --alphabet2 must be nt, aa20, murphy10, dayhoff6, their -stop variants or wobble"
                         );
                         exit(1);
                     }

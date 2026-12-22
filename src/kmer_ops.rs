@@ -723,6 +723,10 @@ pub enum Alphabet {
     /// of adjacent bases; `k` counts letters, so a seed reads 2k bases and spans 3k - 1.
     /// Both strands of a window give the same seed.
     Wobble,
+    /// Translated alphabets with one additional letter shared by all stop codons.
+    Aa20Stop,
+    Murphy10Stop,
+    Dayhoff6Stop,
 }
 
 /// How varied the letters of a packed k-mer are: the number of different letters, and
@@ -768,8 +772,11 @@ impl Alphabet {
     pub fn parse(name: &str) -> Option<Self> {
         match name.to_ascii_lowercase().as_str() {
             "nt" => Some(Alphabet::Nt),
+            "aa20-stop" => Some(Alphabet::Aa20Stop),
             "aa20" => Some(Alphabet::Aa20),
+            "murphy10-stop" => Some(Alphabet::Murphy10Stop),
             "murphy10" => Some(Alphabet::Murphy10),
+            "dayhoff6-stop" => Some(Alphabet::Dayhoff6Stop),
             "dayhoff6" => Some(Alphabet::Dayhoff6),
             "wobble" => Some(Alphabet::Wobble),
             _ => None,
@@ -779,8 +786,11 @@ impl Alphabet {
     pub fn name(self) -> &'static str {
         match self {
             Alphabet::Nt => "nt",
+            Alphabet::Aa20Stop => "aa20-stop",
             Alphabet::Aa20 => "aa20",
+            Alphabet::Murphy10Stop => "murphy10-stop",
             Alphabet::Murphy10 => "murphy10",
+            Alphabet::Dayhoff6Stop => "dayhoff6-stop",
             Alphabet::Dayhoff6 => "dayhoff6",
             Alphabet::Wobble => "wobble",
         }
@@ -790,9 +800,9 @@ impl Alphabet {
     pub fn bits(self) -> u32 {
         match self {
             Alphabet::Nt => 2,
-            Alphabet::Aa20 => 5,
-            Alphabet::Murphy10 => 4,
-            Alphabet::Dayhoff6 => 3,
+            Alphabet::Aa20 | Alphabet::Aa20Stop => 5,
+            Alphabet::Murphy10 | Alphabet::Murphy10Stop => 4,
+            Alphabet::Dayhoff6 | Alphabet::Dayhoff6Stop => 3,
             Alphabet::Wobble => 4,
         }
     }
@@ -806,12 +816,16 @@ impl Alphabet {
     fn groups(self) -> &'static [&'static str] {
         match self {
             Alphabet::Nt | Alphabet::Wobble => &[],
-            Alphabet::Aa20 => &[
+            Alphabet::Aa20 | Alphabet::Aa20Stop => &[
                 "A", "C", "D", "E", "F", "G", "H", "I", "K", "L", "M", "N", "P", "Q", "R", "S",
                 "T", "V", "W", "Y",
             ],
-            Alphabet::Murphy10 => &["LVIM", "C", "A", "G", "ST", "P", "FYW", "EDNQ", "KR", "H"],
-            Alphabet::Dayhoff6 => &["AGPST", "C", "DENQ", "FWY", "HKR", "ILMV"],
+            Alphabet::Murphy10 | Alphabet::Murphy10Stop => {
+                &["LVIM", "C", "A", "G", "ST", "P", "FYW", "EDNQ", "KR", "H"]
+            }
+            Alphabet::Dayhoff6 | Alphabet::Dayhoff6Stop => {
+                &["AGPST", "C", "DENQ", "FWY", "HKR", "ILMV"]
+            }
         }
     }
 
@@ -823,6 +837,9 @@ impl Alphabet {
             Alphabet::Aa20 => 1,
             Alphabet::Murphy10 => 2,
             Alphabet::Dayhoff6 => 3,
+            Alphabet::Aa20Stop => 5,
+            Alphabet::Murphy10Stop => 6,
+            Alphabet::Dayhoff6Stop => 7,
             Alphabet::Wobble => 4,
         };
         u64::MAX ^ k as u64 ^ (tag << 8)
@@ -837,7 +854,7 @@ pub struct Translator {
     cap: u64,
     top_shift: u32,
     /// Letter code for each codon (bases packed A=0, C=1, G=2, T=3, first base highest);
-    /// `STOP` for stop codons.
+    /// `STOP` for unrecoded stops.
     table: [u8; 64],
 }
 
@@ -862,6 +879,13 @@ impl Translator {
             for residue in residues.bytes() {
                 code[residue as usize] = group as u8;
             }
+        }
+        // Keep the existing sense codes and reserve the next code for all three stops.
+        if matches!(
+            alphabet,
+            Alphabet::Aa20Stop | Alphabet::Murphy10Stop | Alphabet::Dayhoff6Stop
+        ) {
+            code[b'*' as usize] = alphabet.groups().len() as u8;
         }
         let mut table = [STOP; 64];
         for (codon, entry) in table.iter_mut().enumerate() {
@@ -892,7 +916,7 @@ impl Translator {
     /// is the first base of the window in `seq`. Frames 0-2 read `seq` forwards and
     /// frames 3-5 read its reverse complement; `start % 3` is the frame's offset. Both
     /// strands pack a peptide the same way, first residue in the highest bits, so a
-    /// peptide has one value whichever strand it is read from. A stop codon ends the
+    /// peptide has one value whichever strand it is read from. An unrecoded stop codon ends the
     /// k-mers of its frame and a base outside ACGT ends those of every frame.
     /// `f` returns false to stop early.
     #[inline(always)]
@@ -2514,6 +2538,45 @@ mod translation_tests {
                 }
             })
             .collect()
+    }
+
+    #[test]
+    fn recoded_stops_share_one_extra_letter() {
+        for (base, recoded) in [
+            (Alphabet::Aa20, Alphabet::Aa20Stop),
+            (Alphabet::Murphy10, Alphabet::Murphy10Stop),
+            (Alphabet::Dayhoff6, Alphabet::Dayhoff6Stop),
+        ] {
+            assert_eq!(Alphabet::parse(recoded.name()), Some(recoded));
+            assert_eq!(base.max_k(), recoded.max_k());
+            let old = Translator::new(base, 3);
+            let new = Translator::new(recoded, 3);
+            assert_eq!(old.table.iter().filter(|&&x| x == STOP).count(), 3);
+            for (before, after) in old.table.into_iter().zip(new.table) {
+                assert_eq!(
+                    after,
+                    if before == STOP {
+                        base.groups().len() as u8
+                    } else {
+                        before
+                    }
+                );
+            }
+            for seq in [
+                b"ATGTAAGCT",
+                b"ATGTAGGCT",
+                b"ATGTGAGCT",
+                b"AGCTTACAT",
+                b"ATGNNNGCT",
+            ] {
+                let mut count = 0;
+                new.for_each_kmer(seq, |_, _, _| {
+                    count += 1;
+                    true
+                });
+                assert_eq!(count, if seq.contains(&b'N') { 0 } else { 2 });
+            }
+        }
     }
 
     #[test]
