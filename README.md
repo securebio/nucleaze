@@ -48,7 +48,7 @@ Inspired by [BBDuk](https://archive.jgi.doe.gov/data-and-tools/software-tools/bb
 
 **K-mer alphabets** (exact mode only):
 - `--alphabet nt` (default) matches nucleotide k-mers
-- `--alphabet aa20`, `murphy10` or `dayhoff6` translates reference and reads in all six reading frames and matches amino-acid k-mers, so reads still match after changes that keep the protein the same. `murphy10` and `dayhoff6` merge similar amino acids into 10 and 6 groups
+- `--alphabet aa20`, `murphy10` or `dayhoff6` translates reference and reads in all six reading frames and matches amino-acid k-mers, so reads still match after changes that keep the protein the same. `murphy10` and `dayhoff6` merge similar amino acids into 10 and 6 groups. A stop codon breaks these k-mers; the `aa20-stop`, `murphy10-stop` and `dayhoff6-stop` variants encode it as one extra letter instead
 - `--alphabet wobble` matches nucleotide seeds that read two bases and skip the third (`11011...011`), so changes at a codon's third position do not break them
 
 **Index filters** (exact mode only):
@@ -122,6 +122,8 @@ nucleaze --in R1.fq --in2 R2.fq --outm matched.fq --outu unmatched.fq \
 
 Here a pair is a match if either read has one wobble-seed hit, or if the two reads have three Murphy-10 hits between them. Each saved index supplies its own k and alphabet.
 
+If you use `murphy10-stop` for the second index, consider a higher `--minentropy`. In our benchmark of this screen, recoding stops at `--minentropy 2` raised false positives, and 2.15 brought the overall non-cow rate back near that of `murphy10`. Results varied by sample type: 16S false positives stayed higher.
+
 Each index keeps its own settings: `--k`, `--alphabet`, `--minhits` and `--pairhits` apply to the main index, and `--k2`, `--alphabet2`, `--minhits2` and `--pairhits2` to the second. The index filters (`--subtract`, `--mindistinct`, `--minentropy`) apply to the main index only, so filter the second index when you build it. Each index uses the `--canonical` setting it was built with. `--binref2` cannot be used with `--fpr` or `--profile`.
 
 To remove k-mers shared with a host genome from an index:
@@ -171,10 +173,10 @@ All of these need exact mode (`--fpr` unset or 0), except `--profile`.
 
 | Option | What it does |
 |---|---|
-| `--alphabet <name>` | `nt` (default), `aa20`, `murphy10`, `dayhoff6` or `wobble`. For the amino-acid alphabets `--k` counts residues (at most 12, 16 and 21) and a stop codon ends a k-mer by default. Use `aa20-stop`, `murphy10-stop` or `dayhoff6-stop` to encode TAA, TAG and TGA as one additional letter. Build a separate index for each variant. Ambiguous bases still break k-mers. For `wobble`, `--k` counts two-base letters (at most 16): `--k 12` reads 24 bases over a span of 35, and both strands give the same seed. |
-| `--mindistinct <int>` | Remove index k-mers with fewer than this many different letters. A letter is a base (`nt`), a two-base group (`wobble`), or an amino acid or amino-acid group. |
+| `--alphabet <name>` | `nt` (default), `aa20`, `murphy10`, `dayhoff6` or `wobble`. For the amino-acid alphabets `--k` counts residues (at most 12, 16 and 21) and a stop codon ends a k-mer by default. Use `aa20-stop`, `murphy10-stop` or `dayhoff6-stop` to encode TAA, TAG and TGA as one additional letter. Build a separate index for each variant, and a separate `--sharedout` list if you use `--subtract`. Ambiguous bases still break k-mers. For `wobble`, `--k` counts two-base letters (at most 16): `--k 12` reads 24 bases over a span of 35, and both strands give the same seed. |
+| `--mindistinct <int>` | Remove index k-mers with fewer than this many different letters. A letter is a base (`nt`), a two-base group (`wobble`), or an amino acid or amino-acid group. In the `-stop` alphabets the shared stop also counts as a letter, here and for `--minentropy`. |
 | `--minentropy <bits>` | Remove index k-mers whose letter composition has less Shannon entropy than this. |
-| `--subtract <file>` | Remove the k-mers listed in this file (the format `--sharedout` writes) from the index. |
+| `--subtract <file>` | Remove the k-mers listed in this file (the format `--sharedout` writes) from the index. The list does not record its alphabet or k, so make it from an index with the same settings. A list made with `murphy10` leaves the stop-containing k-mers in a `murphy10-stop` index, without a warning. |
 | `--sharedwith <fasta>` `--sharedout <file>` | Write the index k-mers that also occur in another FASTA, such as a host genome, then exit. |
 | `--binref2 <file>` | Second saved index. A read matches when either index matches it. |
 | `--k2 <int>` | K-mer size of the second index. Only needed for an index saved without a header. |

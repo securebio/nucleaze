@@ -2250,6 +2250,92 @@ fn test_translated_alphabet_matches_through_silent_changes_on_both_strands() {
 }
 
 #[test]
+fn test_stop_alphabets_match_across_any_stop_codon() {
+    let temp = TempDir::new().unwrap();
+    let ref_path = temp.path().join("ref.fa");
+    let reads_path = temp.path().join("reads.fq");
+
+    // M I N Y * P L A Y. All six frames have a stop in every 7-codon window, whichever
+    // stop codon is in the middle, so the base alphabets have no k-mer here at k=7.
+    let with_stop = "ATGATTAATTATTAACCATTAGCTTAC";
+    // M A K W D E R H I, which every alphabet matches.
+    let stop_free = "ATGGCTAAATGGGATGAACGTCATATT";
+    create_fasta(
+        &ref_path,
+        &[("with_stop", with_stop), ("stop_free", stop_free)],
+    )
+    .unwrap();
+    let qual = "I".repeat(27);
+    create_fastq(
+        &reads_path,
+        &[
+            ("taa", with_stop, &qual),
+            ("tag", "ATGATTAATTATTAGCCATTAGCTTAC", &qual),
+            ("tga", "ATGATTAATTATTGACCATTAGCTTAC", &qual),
+            // Reverse complement of the TAG read.
+            ("tag_rc", "GTAAGCTAATGGCTAATAATTAATCAT", &qual),
+            ("ambiguous", "ATGATTAATTATNNNCCATTAGCTTAC", &qual),
+            ("stop_free", stop_free, &qual),
+        ],
+    )
+    .unwrap();
+
+    for (base, recoded) in [
+        ("aa20", "aa20-stop"),
+        ("murphy10", "murphy10-stop"),
+        ("dayhoff6", "dayhoff6-stop"),
+    ] {
+        for (alphabet, expected) in [
+            (base, vec!["@stop_free"]),
+            (
+                recoded,
+                vec!["@taa", "@tag", "@tga", "@tag_rc", "@stop_free"],
+            ),
+        ] {
+            let index_path = temp.path().join(format!("{alphabet}.bin"));
+            let matched_path = temp.path().join(format!("{alphabet}.fq"));
+            nucleaze_cmd()
+                .arg("--in")
+                .arg(&reads_path)
+                .arg("--ref")
+                .arg(&ref_path)
+                .arg("--saveref")
+                .arg(&index_path)
+                .args(["--k", "7", "--alphabet", alphabet])
+                .assert()
+                .success();
+            // The saved index supplies the alphabet.
+            nucleaze_cmd()
+                .arg("--in")
+                .arg(&reads_path)
+                .arg("--binref")
+                .arg(&index_path)
+                .arg("--outm")
+                .arg(&matched_path)
+                .args(["--minhits", "3", "--order"])
+                .assert()
+                .success()
+                .stdout(predicate::str::contains(format!("Index: {alphabet} k=7")));
+            let matched = fs::read_to_string(&matched_path).unwrap();
+            let ids: Vec<&str> = matched.lines().step_by(4).collect();
+            assert_eq!(ids, expected, "{alphabet}");
+        }
+
+        nucleaze_cmd()
+            .arg("--in")
+            .arg(&reads_path)
+            .arg("--binref")
+            .arg(temp.path().join(format!("{recoded}.bin")))
+            .args(["--alphabet", base])
+            .assert()
+            .failure()
+            .stderr(predicate::str::contains(format!(
+                "it holds {recoded} k-mers with k=7, but {base} k=7 was asked for"
+            )));
+    }
+}
+
+#[test]
 fn test_shared_output_preserves_destination_on_input_errors() {
     let temp = TempDir::new().unwrap();
     let reference = temp.path().join("ref.fa");

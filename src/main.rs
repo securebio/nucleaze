@@ -73,7 +73,9 @@ OUTPUT PARAMETERS: use 'stdout.fa / stdout.fq to pipe to stdout'
     --subtract <file>   Remove the k-mers listed in this file (the format
                         --sharedout writes) from the index before it is used.
                         With --saveref the reduced index is saved, also when
-                        it was loaded with --binref. Exact mode only.
+                        it was loaded with --binref. The list does not record
+                        its alphabet or k, so make it from an index with the
+                        same settings. Exact mode only.
     --pairhits          Paired input: count the k-mer matches of both reads of
                         a pair together. A pair is a match when its two reads'
                         matches add up to --minhits, so one read with 2 matches
@@ -93,6 +95,8 @@ K-MER ALPHABET
                         reverse complement).
                         Append -stop (e.g. aa20-stop) to encode all three stops
                         as one extra letter instead of breaking the k-mer.
+                        Build a separate index, and a separate --sharedout
+                        list for --subtract, for each variant.
                         wobble matches nucleotide seeds that read two bases and
                         skip the third (11011...011), so changes at a codon's
                         third position do not break them. --k then counts the
@@ -104,8 +108,9 @@ INDEX FILTERS (exact mode only)
     --mindistinct 0     Remove index k-mers with fewer than this many different
                         letters, such as poly-A or poly-Q runs. A letter is a
                         base (nt), a two-base group (wobble) or an amino acid
-                        or amino-acid group. With --saveref the reduced index
-                        is saved, also when it was loaded with --binref.
+                        or amino-acid group; in the -stop alphabets the shared
+                        stop is one too. With --saveref the reduced index is
+                        saved, also when it was loaded with --binref.
     --minentropy 0      Remove index k-mers whose letter composition has less
                         Shannon entropy than this many bits.
 

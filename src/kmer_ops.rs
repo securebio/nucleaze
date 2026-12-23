@@ -2474,7 +2474,18 @@ mod translation_tests {
             .collect()
     }
 
+    fn recodes_stops(alphabet: Alphabet) -> bool {
+        matches!(
+            alphabet,
+            Alphabet::Aa20Stop | Alphabet::Murphy10Stop | Alphabet::Dayhoff6Stop
+        )
+    }
+
     fn letter(alphabet: Alphabet, residue: u8) -> u64 {
+        if residue == b'*' {
+            assert!(recodes_stops(alphabet));
+            return alphabet.groups().len() as u64;
+        }
         alphabet
             .groups()
             .iter()
@@ -2482,12 +2493,13 @@ mod translation_tests {
             .unwrap() as u64
     }
 
-    /// Pack a window's peptide, or None if it has a stop codon or a base outside ACGT.
+    /// Pack a window's peptide, or None if it has a base outside ACGT or a stop codon
+    /// that the alphabet does not recode.
     fn pack(alphabet: Alphabet, window: &[u8]) -> Option<u64> {
         let mut kmer = 0u64;
         for codon in window.chunks(3) {
             let residue = translate(codon)?;
-            if residue == b'*' {
+            if residue == b'*' && !recodes_stops(alphabet) {
                 return None;
             }
             kmer = (kmer << alphabet.bits()) | letter(alphabet, residue);
@@ -2624,6 +2636,9 @@ mod translation_tests {
             (Alphabet::Aa20, vec![1, 7, 12]),
             (Alphabet::Murphy10, vec![9, 16]),
             (Alphabet::Dayhoff6, vec![12, 21]),
+            (Alphabet::Aa20Stop, vec![1, 7, 12]),
+            (Alphabet::Murphy10Stop, vec![9, 16]),
+            (Alphabet::Dayhoff6Stop, vec![12, 21]),
         ] {
             for k in ks {
                 for seed in 0..4u64 {
@@ -2632,7 +2647,8 @@ mod translation_tests {
                     let seq = random_dna(400, seed * 31 + k as u64, n_every);
                     let got = single_pass(alphabet, k, &seq);
                     assert_eq!(got, naive(alphabet, k, &seq), "{:?} k={}", alphabet, k);
-                    if k <= 7 {
+                    // Long stop-free windows are rare in random sequence.
+                    if k <= 7 || recodes_stops(alphabet) {
                         assert!(!got.is_empty());
                     }
                 }
