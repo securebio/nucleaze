@@ -36,6 +36,18 @@ fn nucleaze_cmd() -> Command {
 }
 
 #[test]
+fn help_and_version_report_the_package_version() {
+    let version = env!("CARGO_PKG_VERSION");
+    for (flag, name) in [("--help", "Nucleaze"), ("--version", "nucleaze")] {
+        nucleaze_cmd()
+            .arg(flag)
+            .assert()
+            .success()
+            .stdout(predicate::str::starts_with(format!("{name} {version}\n")));
+    }
+}
+
+#[test]
 fn test_basic_filtering_unpaired() {
     let temp = TempDir::new().unwrap();
     let ref_path = temp.path().join("ref.fa");
